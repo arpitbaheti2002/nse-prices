@@ -1,0 +1,44 @@
+name: Save NSE prices
+
+on:
+  schedule:
+    # GitHub often starts scheduled runs hours late, and Yahoo's daily NSE bars can lag too
+    # (missing days are filled from hourly bars). So there are many tries between the close
+    # and the 9:47 AM daily note.
+    - cron: "37 10 * * 1-5"   # 4:07 PM IST
+    - cron: "37 12 * * 1-5"   # 6:07 PM IST
+    - cron: "37 14 * * 1-5"   # 8:07 PM IST
+    - cron: "37 17 * * 1-5"   # 11:07 PM IST
+    - cron: "37 20 * * 0-4"   # 2:07 AM IST
+    - cron: "7 1 * * 1-5"     # 6:37 AM IST
+    - cron: "7 2 * * 1-5"     # 7:37 AM IST
+    - cron: "57 2 * * 1-5"    # 8:27 AM IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python scripts/fetch.py
+      - name: Publish
+        # Only the latest data matters, so the branch keeps a single commit and stays small.
+        run: |
+          git config user.name "prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan latest
+          git add -A
+          git commit -qm "Prices to $(python3 -c "import json;print(json.load(open('tech.json'))['last_trading_day'])")"
+          git push -qf origin latest:main
